@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Tower 2B — Live Production Control</title>
+<script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.25.6/babel.min.js"></script>
+<style>
+  :root{
+    --concrete:#e7e5df;
+    --concrete-dark:#c9c6bd;
+    --ink:#1d211f;
+    --steel:#3a4a52;
+    --safety:#ff6a13;
+    --safety-dark:#d4580a;
+    --go:#1f7a4d;
+    --go-bg:#e2f3e9;
+    --wait:#a8790a;
+    --wait-bg:#fbf0d8;
+    --card:#ffffff;
+    --line:#d8d5cc;
+    --mono: "IBM Plex Mono", "SFMono-Regular", Consolas, monospace;
+    --sans: "Inter", "Segoe UI", system-ui, sans-serif;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; background:var(--concrete); color:var(--ink);
+    font-family:var(--sans); -webkit-font-smoothing:antialiased;
+  }
+  #root{min-height:100vh; display:flex; flex-direction:column;}
+  header.topbar{
+    background:var(--ink); color:var(--concrete);
+    padding:14px 20px; display:flex; align-items:center; justify-content:space-between;
+    border-bottom:4px solid var(--safety);
+  }
+  header.topbar .title{font-weight:700; letter-spacing:0.02em; font-size:16px;}
+  header.topbar .title small{display:block; font-weight:400; opacity:0.65; font-size:11px; letter-spacing:0.08em; text-transform:uppercase; margin-top:2px;}
+  nav.tabs{
+    display:flex; background:var(--steel); overflow-x:auto;
+  }
+  nav.tabs button{
+    flex:1; min-width:110px; padding:12px 10px; background:none; border:none; color:#dfe6e8;
+    font-family:var(--sans); font-weight:600; font-size:13px; letter-spacing:0.03em; cursor:pointer;
+    border-bottom:3px solid transparent; text-transform:uppercase;
+  }
+  nav.tabs button.active{ color:#fff; border-bottom-color:var(--safety); background:rgba(255,255,255,0.06); }
+  main{flex:1; padding:18px; max-width:980px; width:100%; margin:0 auto;}
+  .card{ background:var(--card); border:1px solid var(--line); border-radius:6px; padding:16px; margin-bottom:16px; }
+  .card h2{ margin:0 0 10px 0; font-size:15px; text-transform:uppercase; letter-spacing:0.05em; color:var(--steel); }
+  .stat-grid{ display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:10px; }
+  .stat{ background:var(--concrete); border-radius:6px; padding:10px 12px; }
+  .stat .num{ font-family:var(--mono); font-size:22px; font-weight:700; }
+  .stat .lbl{ font-size:11px; text-transform:uppercase; letter-spacing:0.05em; color:#6b6f68; margin-top:2px; }
+  table.elemtable{ width:100%; border-collapse:collapse; font-size:14px; }
+  table.elemtable th{ text-align:left; font-size:11px; text-transform:uppercase; letter-spacing:0.04em; color:#6b6f68; padding:6px 8px; border-bottom:2px solid var(--line); }
+  table.elemtable td{ padding:8px; border-bottom:1px solid var(--line); }
+  table.elemtable tr:hover td{ background:#faf9f6; }
+  .pos{ font-family:var(--mono); color:#8a8d86; }
+  .eid{ font-family:var(--mono); font-weight:700; }
+  .pour{ font-family:var(--mono); font-weight:600; font-size:11px; color:#6b6f68; margin-left:5px; }
+  .selectbar{ display:flex; gap:8px; align-items:center; margin-bottom:10px; }
+  .selectbar button{ padding:5px 12px; border-radius:5px; border:1px solid var(--line); background:#fff; cursor:pointer; font-size:12px; font-weight:600; }
+  .selectbar button:hover{ background:#faf9f6; }
+  .badge{ display:inline-block; padding:2px 8px; border-radius:20px; font-size:11px; font-weight:700; }
+  .yn{ display:flex; gap:6px; }
+  .yn button{ padding:6px 14px; border-radius:5px; border:1px solid var(--line); background:#fff; cursor:pointer; font-weight:700; font-size:13px; }
+  .yn button.yes.picked{ background:var(--go); color:#fff; border-color:var(--go); }
+  .yn button.no.picked{ background:#b23a2f; color:#fff; border-color:#b23a2f; }
+  .cast-soon{ background:var(--wait-bg); color:var(--wait); }
+  .submitbar{ display:flex; justify-content:flex-end; gap:10px; margin-top:14px; }
+  button.primary{ background:var(--safety); color:#fff; border:none; padding:10px 22px; border-radius:6px; font-weight:700; cursor:pointer; font-size:14px; }
+  button.primary:hover{ background:var(--safety-dark); }
+  button.primary:disabled{ background:#c9c6bd; cursor:not-allowed; }
+  button.ghost{ background:none; border:1px solid var(--line); padding:10px 16px; border-radius:6px; cursor:pointer; font-weight:600; }
+  input[type=date]{ font-family:var(--sans); padding:5px 8px; border-radius:5px; border:1px solid var(--line); }
+  .empty{ padding:24px; text-align:center; color:#8a8d86; font-style:italic; }
+  .toast{ position:fixed; bottom:18px; right:18px; background:var(--ink); color:#fff; padding:12px 18px; border-radius:6px; box-shadow:0 4px 16px rgba(0,0,0,0.2); font-size:14px; }
+  .floorgrid{ display:grid; grid-template-columns:repeat(auto-fill,minmax(70px,1fr)); gap:6px; }
+  .floorchip{ padding:8px 4px; text-align:center; border-radius:5px; font-family:var(--mono); font-size:13px; font-weight:700; border:1px solid var(--line); cursor:pointer; background:#fff; }
+  .floorchip.active{ background:var(--go-bg); color:var(--go); border-color:var(--go); }
+  .subtle{ color:#8a8d86; font-size:13px; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel" data-presets="react">
+const { useState, useEffect, useCallback } = React;
+
+// Relative path -- works locally and once deployed, since the backend now
+// serves this file itself (same origin, no CORS needed). If you ever split
+// frontend and backend onto different hosts, change this back to an
+// absolute URL, e.g. "https://your-backend.onrender.com/api".
+const API = "/api";
+
+function useApi(path, deps = []) {
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [err, setErr] = useState(null);
+  const reload = useCallback(() => {
+    setLoading(true);
+    fetch(`${API}${path}`)
+      .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(d => { setData(d); setErr(null); })
+      .catch(e => setErr(String(e)))
+      .finally(() => setLoading(false));
+  }, [path]);
+  useEffect(reload, deps);
+  return { data, loading, err, reload };
+}
+
+function Toast({ msg, onDone }) {
+  useEffect(() => { const t = setTimeout(onDone, 2600); return () => clearTimeout(t); }, [msg]);
+  if (!msg) return null;
+  return <div className="toast">{msg}</div>;
+}
+
+function StatCard({ status }) {
+  if (!status) return null;
+  const a = status.today_actionable;
+  return (
+    <div className="card">
+      <h2>Tower 2B — Live Status ({status.date})</h2>
+      <div className="stat-grid">
+        <div className="stat"><div className="num">{status.total_erected}/{status.total_positions}</div><div className="lbl">Erected</div></div>
+        <div className="stat"><div className="num">{status.percent_complete}%</div><div className="lbl">Complete</div></div>
+        <div className="stat"><div className="num">{status.confirmed_position ?? "—"}</div><div className="lbl">Confirmed Position</div></div>
+        <div className="stat"><div className="num">{status.active_floors.length}</div><div className="lbl">Active Floors</div></div>
+        <div className="stat"><div className="num">{a.ready_for_erection_now}</div><div className="lbl">Ready to Erect Now</div></div>
+        <div className="stat"><div className="num">{a.ready_for_dispatch_now}</div><div className="lbl">Ready to Dispatch Now</div></div>
+        <div className="stat"><div className="num">{a.total_awaiting_dispatch}</div><div className="lbl">Total Awaiting Dispatch</div></div>
+        <div className="stat"><div className="num">{a.total_awaiting_production}</div><div className="lbl">Total Awaiting Production</div></div>
+        <div className="stat"><div className="num">{status.daily_capacity}</div><div className="lbl">Daily Cap</div></div>
+      </div>
+      <p className="subtle" style={{marginTop:12}}>
+        Active floors: {status.active_floors.join(", ") || "none"}. Erection stays strictly in position
+        order, so "Ready to Erect Now" only counts what's actually next in the exact sequence. Dispatch
+        isn't position-locked, so its "Total Awaiting Dispatch" reflects everything dispatch-ready anywhere
+        in the active floors — production is free to work ahead without anything going missing from view.
+      </p>
+    </div>
+  );
+}
+
+function YesNo({ position, value, onChange }) {
+  return (
+    <div className="yn">
+      <button className={"yes" + (value === true ? " picked" : "")} onClick={() => onChange(position, true)}>Yes</button>
+      <button className={"no" + (value === false ? " picked" : "")} onClick={() => onChange(position, false)}>No</button>
+    </div>
+  );
+}
+
+function ElementName({ id, pour }) {
+  return (
+    <React.Fragment>
+      {id}{pour && <span className="pour">({pour})</span>}
+    </React.Fragment>
+  );
+}
+
+function SelectAllBar({ positions, onSetAll, onClear }) {
+  if (!positions.length) return null;
+  return (
+    <div className="selectbar">
+      <span className="subtle">Select all ({positions.length}):</span>
+      <button onClick={() => onSetAll(true)}>All Yes</button>
+      <button onClick={() => onSetAll(false)}>All No</button>
+      <button onClick={onClear}>Clear</button>
+    </div>
+  );
+}
+
+function ErectionScreen({ notify }) {
+  const { data, loading, reload } = useApi("/erection/today", []);
+  const [answers, setAnswers] = useState({});
+  const setAns = (p, v) => setAnswers(a => ({ ...a, [p]: v }));
+  const setAll = (v) => { if (!data) return; const a = {}; data.elements.forEach(e => a[e.position] = v); setAnswers(a); };
+  const clearAll = () => setAnswers({});
+
+  const submit = () => {
+    const confirmations = Object.entries(answers).map(([position, erected]) => ({ position: Number(position), erected }));
+    if (!confirmations.length) return;
+    fetch(`${API}/erection/confirm`, { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ confirmations }) })
+      .then(r => r.json())
+      .then(res => { notify(`Erection: recorded ${res.erected.length} element(s) as erected.`); setAnswers({}); reload(); });
+  };
+
+  if (loading) return <div className="empty">Loading today's erection list…</div>;
+  return (
+    <div className="card">
+      <h2>Erection — Today's Target ({data.count})</h2>
+      {data.count === 0
+        ? <div className="empty">Nothing available for erection right now — front of the queue is waiting on dispatch or production.</div>
+        : <React.Fragment>
+            <SelectAllBar positions={data.elements.map(e => e.position)} onSetAll={setAll} onClear={clearAll} />
+            <table className="elemtable">
+              <thead><tr><th>Pos</th><th>Floor</th><th>Side</th><th>Element</th><th>Erected today?</th></tr></thead>
+              <tbody>
+                {data.elements.map(e => (
+                  <tr key={e.position}>
+                    <td className="pos">#{e.position}</td>
+                    <td>{e.floor}</td>
+                    <td>{e.side}</td>
+                    <td className="eid"><ElementName id={e.element_id} pour={e.pour_label} /></td>
+                    <td><YesNo position={e.position} value={answers[e.position]} onChange={setAns} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div className="submitbar">
+              <button className="primary" disabled={!Object.keys(answers).length} onClick={submit}>Submit today's erection report</button>
+            </div>
+          </React.Fragment>}
+    </div>
+  );
+}
+
+function DispatchScreen({ notify }) {
+  const { data, loading, reload } = useApi("/dispatch/today", []);
+  const [answers, setAnswers] = useState({});
+  const setAns = (p, v) => setAnswers(a => ({ ...a, [p]: v }));
+  const setAll = (v) => { if (!data) return; const a = {}; data.elements.forEach(e => a[e.position] = v); setAnswers(a); };
+  const clearAll = () => setAnswers({});
+
+  const submit = () => {
+    const confirmations = Object.entries(answers).map(([position, dispatched]) => ({ position: Number(position), dispatched }));
+    if (!confirmations.length) return;
+    fetch(`${API}/dispatch/confirm`, { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ confirmations }) })
+      .then(r => r.json())
+      .then(res => { notify(`Dispatch: recorded ${res.dispatched.length} element(s) as sent to site.`); setAnswers({}); reload(); });
+  };
+
+  const renderRow = (e) => (
+    <tr key={e.position}>
+      <td className="pos">#{e.position}</td>
+      <td>{e.floor}</td>
+      <td>{e.side}</td>
+      <td className="eid"><ElementName id={e.element_id} pour={e.pour_label} /></td>
+      <td><YesNo position={e.position} value={answers[e.position]} onChange={setAns} /></td>
+    </tr>
+  );
+
+  if (loading) return <div className="empty">Loading dispatch requests…</div>;
+
+  // Grouped by the exact cast date (produced_date) each element was
+  // produced with -- one card per date, matching one-to-one with
+  // whichever Production date-card they were marked produced from. If 3
+  // elements were confirmed from Production's 15-Aug card and 2 from its
+  // 16-Aug card, Dispatch shows a 15-Aug card (3 elements) and a
+  // separate 16-Aug card (2 elements) -- never merged together and never
+  // split apart within the same date.
+  const byDate = {};
+  const noDate = [];
+  data.elements.forEach(e => {
+    if (e.produced_date) (byDate[e.produced_date] = byDate[e.produced_date] || []).push(e);
+    else noDate.push(e);
+  });
+  const sortedDates = Object.keys(byDate).sort();
+
+  return (
+    <React.Fragment>
+      <div className="card">
+        <h2>Dispatch — Requests ({data.count})</h2>
+        {data.count === 0
+          ? <div className="empty">No dispatch requests right now.</div>
+          : <SelectAllBar positions={data.elements.map(e => e.position)} onSetAll={setAll} onClear={clearAll} />}
+      </div>
+
+      {sortedDates.map(d => (
+        <div key={d} className="card">
+          <h2>Cast Date — {d} <span className="subtle">({byDate[d].length} element(s))</span></h2>
+          <table className="elemtable">
+            <thead><tr><th>Pos</th><th>Floor</th><th>Side</th><th>Element</th><th>Available & sent?</th></tr></thead>
+            <tbody>{byDate[d].map(renderRow)}</tbody>
+          </table>
+        </div>
+      ))}
+
+      {noDate.length > 0 &&
+        <div className="card">
+          <h2>Cast Date — Unknown <span className="subtle">({noDate.length} element(s))</span></h2>
+          <table className="elemtable">
+            <thead><tr><th>Pos</th><th>Floor</th><th>Side</th><th>Element</th><th>Available & sent?</th></tr></thead>
+            <tbody>{noDate.map(renderRow)}</tbody>
+          </table>
+        </div>}
+
+      {data.count > 0 &&
+        <div className="submitbar">
+          <button className="primary" disabled={!Object.keys(answers).length} onClick={submit}>Submit today's dispatch report</button>
+        </div>}
+    </React.Fragment>
+  );
+}
+
+function ProductionScreen({ notify }) {
+  const { data, loading, reload } = useApi("/production/queue", []);
+  const [answers, setAnswers] = useState({});
+  const [dates, setDates] = useState({});
+  const [missingDates, setMissingDates] = useState({}); // position -> true, shown after a blocked submit attempt
+  const setAns = (p, v) => setAnswers(a => ({ ...a, [p]: v }));
+  const setDate = (p, v) => { setDates(d => ({ ...d, [p]: v })); if (v) setMissingDates(m => { const n = { ...m }; delete n[p]; return n; }); };
+
+  const submit = () => {
+    const producedPositions = Object.entries(answers).filter(([, v]) => v === true).map(([p]) => Number(p));
+    const missing = producedPositions.filter(p => !(dates[p] || "").trim());
+    if (missing.length) {
+      const m = {}; missing.forEach(p => m[p] = true);
+      setMissingDates(m);
+      notify(`Cast Date is required — ${missing.length} element(s) marked Produced are missing one. Fill it in before submitting.`);
+      return;
+    }
+    const confirmations = Object.entries(answers).map(([position, produced]) => ({
+      position: Number(position), produced, cast_date: produced ? dates[position] : null,
+    }));
+    if (!confirmations.length) return;
+    fetch(`${API}/production/confirm`, { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ confirmations }) })
+      .then(r => r.json())
+      .then(res => {
+        if (res.skipped && res.skipped.length) {
+          notify(`Production: recorded ${res.produced.length}, but ${res.skipped.length} were rejected — check Cast Dates.`);
+        } else {
+          notify(`Production: recorded ${res.produced.length} element(s) as produced.`);
+        }
+        setAnswers({}); setDates({}); setMissingDates({}); reload();
+      });
+  };
+
+  const setAll = (v) => { if (!data) return; const a = {}; data.elements.forEach(e => a[e.position] = v); setAnswers(a); };
+  const clearAll = () => { setAnswers({}); setDates({}); setMissingDates({}); };
+
+  const renderRow = (e) => (
+    <tr key={e.position}>
+      <td className="pos">#{e.position}</td>
+      <td>{e.floor}</td>
+      <td>{e.side}</td>
+      <td className="eid"><ElementName id={e.element_id} pour={e.pour_label} /></td>
+      <td><YesNo position={e.position} value={answers[e.position]} onChange={setAns} /></td>
+      <td>
+        {answers[e.position] === true &&
+          <React.Fragment>
+            <input type="date" required value={dates[e.position] || ""}
+                   style={missingDates[e.position] ? {borderColor:"#b23a2f", borderWidth:2} : {}}
+                   onChange={ev => setDate(e.position, ev.target.value)} />
+            {missingDates[e.position] && <div style={{color:"#b23a2f", fontSize:11, marginTop:3}}>Cast Date required</div>}
+          </React.Fragment>}
+      </td>
+    </tr>
+  );
+
+  if (loading) return <div className="empty">Loading production queue…</div>;
+
+  const todayISO = new Date().toISOString().slice(0, 10);
+  const byDate = {};
+  data.elements.forEach(e => { (byDate[e.cast_by_date] = byDate[e.cast_by_date] || []).push(e); });
+  const sortedDates = Object.keys(byDate).sort(); // oldest first, e.g. 10th, 11th, ... today
+
+  return (
+    <React.Fragment>
+      <div className="card">
+        <h2>Production — Due Today & Overdue ({data.count})</h2>
+        <p className="subtle">Everything below is due today ({todayISO}) or earlier — nothing with a future cast-by date is shown here yet.</p>
+        <SelectAllBar positions={data.elements.map(e => e.position)} onSetAll={setAll} onClear={clearAll} />
+      </div>
+
+      {sortedDates.length === 0 &&
+        <div className="card"><div className="empty">Nothing due today or overdue — production is caught up.</div></div>}
+
+      {sortedDates.map(d => {
+        const isToday = d === todayISO;
+        return (
+          <div key={d} className="card" style={isToday ? {borderColor:"var(--safety)", borderWidth:2} : {}}>
+            <h2 style={isToday ? {color:"var(--safety-dark)"} : {}}>
+              {isToday ? `Cast Today — ${d}` : `Overdue — ${d}`} <span className="subtle">({byDate[d].length} element(s))</span>
+            </h2>
+            <table className="elemtable">
+              <thead><tr><th>Pos</th><th>Floor</th><th>Side</th><th>Element</th><th>Produced?</th><th>Cast date</th></tr></thead>
+              <tbody>{byDate[d].map(renderRow)}</tbody>
+            </table>
+          </div>
+        );
+      })}
+
+      {data.count > 0 &&
+        <div className="submitbar">
+          <button className="primary" disabled={!Object.keys(answers).length} onClick={submit}>Submit today's production report</button>
+        </div>}
+    </React.Fragment>
+  );
+}
+
+function CorrectionPanel({ notify, reloadAll }) {
+  const [position, setPosition] = React.useState("");
+  const [action, setAction] = React.useState("undo_erection");
+
+  const submit = () => {
+    const pos = Number(position);
+    if (!pos) { notify("Enter a valid position number first."); return; }
+    fetch(`${API}/admin/correct`, {
+      method: "POST", headers: {"Content-Type":"application/json"},
+      body: JSON.stringify({ position: pos, action }),
+    })
+      .then(r => r.json().then(d => ({ ok: r.ok, d })))
+      .then(({ ok, d }) => {
+        notify(ok ? d.message : (d.detail || "Correction failed."));
+        if (ok) { setPosition(""); reloadAll(); }
+      });
+  };
+
+  return (
+    <div className="card">
+      <h2>Correct a Mistake</h2>
+      <p className="subtle">
+        Wrongly marked something as done? Undo just that one element, one step back —
+        nothing else is touched. It'll reappear on the right team's screen right after.
+      </p>
+      <div style={{display:"flex", gap:10, alignItems:"center", flexWrap:"wrap"}}>
+        <input type="number" placeholder="Position #" value={position}
+               onChange={e => setPosition(e.target.value)}
+               style={{padding:"8px 10px", border:"1px solid var(--line)", borderRadius:5, width:120, fontFamily:"var(--mono)"}} />
+        <select value={action} onChange={e => setAction(e.target.value)}
+                style={{padding:"8px 10px", border:"1px solid var(--line)", borderRadius:5}}>
+          <option value="undo_erection">Undo erection (wrongly marked erected)</option>
+          <option value="undo_dispatch">Undo dispatch (wrongly marked sent to site)</option>
+          <option value="undo_production">Undo production (wrongly marked produced)</option>
+        </select>
+        <button className="primary" onClick={submit}>Apply correction</button>
+      </div>
+    </div>
+  );
+}
+
+function AdminScreen({ notify }) {
+  const { data: status, reload: reloadStatus } = useApi("/status", []);
+  const { data: screed, reload: reloadScreed } = useApi("/screed", []);
+  const reloadAll = () => { reloadStatus(); reloadScreed(); };
+
+  const confirmFloor = (floor) => {
+    fetch(`${API}/screed/confirm`, { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ floor }) })
+      .then(r => r.json())
+      .then(res => { notify(res.message); reloadScreed(); reloadStatus(); });
+  };
+
+  const unconfirmFloor = (floor) => {
+    if (!window.confirm(`Undo screed confirmation for Floor ${floor}? It will disappear from all three teams' queues until confirmed again.`)) return;
+    fetch(`${API}/screed/unconfirm`, { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ floor }) })
+      .then(r => r.json())
+      .then(res => { notify(res.message); reloadScreed(); reloadStatus(); });
+  };
+
+  const toggleFloor = (f) => f.active ? unconfirmFloor(f.floor) : confirmFloor(f.floor);
+
+  const resetDemo = () => {
+    const typed = window.prompt("This wipes ALL progress and starts fresh with Floor 1 active only.\nType RESET to confirm:");
+    if (typed !== "RESET") return;
+    fetch(`${API}/admin/reset`, { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ first_active_floor: 1, confirm: true }) })
+      .then(r => r.json())
+      .then(res => { notify(res.message); reloadScreed(); reloadStatus(); });
+  };
+
+  const downloadExcel = () => {
+    window.location.href = `${API}/activity/export`;
+  };
+
+  return (
+    <React.Fragment>
+      <StatCard status={status} />
+      <div className="card">
+        <h2>Screed Gate — Floor Activation</h2>
+        <p className="subtle">Tap a floor once its screed is confirmed complete. It becomes active immediately — visible to all three teams. Tap an already-active floor to undo a mistaken confirmation (asks first).</p>
+        <div className="floorgrid">
+          {screed && screed.map(f => (
+            <div key={f.floor} className={"floorchip" + (f.active ? " active" : "")}
+                 onClick={() => toggleFloor(f)}
+                 title={f.active ? `Active since ${f.confirmed_date} — tap to undo` : "Tap to confirm screed complete"}>
+              F{f.floor}
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="card">
+        <h2>Activity History</h2>
+        <p className="subtle">Complete Produced → Dispatched → Erected history for every element, recorded permanently — nothing is limited to recent entries or lost on refresh.</p>
+        <button className="primary" onClick={downloadExcel}>Download Excel</button>
+      </div>
+      <div className="card">
+        <h2>Demo Controls</h2>
+        <p className="subtle">Wipes every reported status and starts over with a clean 7,544-position backbone, Floor 1 active. Use this between demo runs — it's irreversible, so it asks you to type RESET first.</p>
+        <button className="ghost" onClick={resetDemo}>Reset Demo Data</button>
+      </div>
+      <CorrectionPanel notify={notify} reloadAll={reloadAll} />
+    </React.Fragment>
+  );
+}
+
+function App() {
+  const [tab, setTab] = useState("admin");
+  const [toast, setToast] = useState("");
+  const notify = (m) => setToast(m);
+
+  const tabs = [
+    { id: "admin", label: "Status / Admin" },
+    { id: "erection", label: "Erection" },
+    { id: "dispatch", label: "Dispatch" },
+    { id: "production", label: "Production" },
+  ];
+
+  return (
+    <React.Fragment>
+      <header className="topbar">
+        <div className="title">Tower 2B<small>Live Production Control — Navade Mass-Housing</small></div>
+      </header>
+      <nav className="tabs">
+        {tabs.map(t => (
+          <button key={t.id} className={tab === t.id ? "active" : ""} onClick={() => setTab(t.id)}>{t.label}</button>
+        ))}
+      </nav>
+      <main>
+        {tab === "admin" && <AdminScreen notify={notify} />}
+        {tab === "erection" && <ErectionScreen notify={notify} />}
+        {tab === "dispatch" && <DispatchScreen notify={notify} />}
+        {tab === "production" && <ProductionScreen notify={notify} />}
+      </main>
+      <Toast msg={toast} onDone={() => setToast("")} />
+    </React.Fragment>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>
